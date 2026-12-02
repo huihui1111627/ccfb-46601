@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钟楼报时合并写入演示台</title>
+<style>
+:root{
+  --bg:#0f1420; --panel:#171e2e; --panel2:#1e2740; --line:#2a3650;
+  --txt:#e6ecf7; --muted:#8aa0c2; --accent:#5b9dff; --ok:#37c97f;
+  --warn:#f5b942; --err:#ff6b6b; --ins:#37c97f; --upd:#5b9dff;
+  --del:#ff6b6b; --skip:#8aa0c2; --wait:#b48cff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",monospace,sans-serif}
+header{padding:14px 22px;background:linear-gradient(90deg,#16203a,#0f1420);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .sub{color:var(--muted);font-size:12px}
+.wrap{display:grid;grid-template-columns:minmax(420px,1.15fr) minmax(380px,1fr);gap:14px;padding:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.panel h2{margin:0;padding:10px 14px;font-size:13px;color:var(--muted);
+  border-bottom:1px solid var(--line);background:var(--panel2);font-weight:600;
+  display:flex;justify-content:space-between;align-items:center}
+.body{padding:14px}
+textarea{width:100%;min-height:150px;background:#0c1120;color:var(--txt);
+  border:1px solid var(--line);border-radius:8px;padding:11px;font:13px/1.55 ui-monospace,Menlo,monospace;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+button{background:var(--accent);color:#08111f;border:0;border-radius:7px;
+  padding:8px 15px;font-weight:650;cursor:pointer;font-size:13px}
+button.ghost{background:var(--panel2);color:var(--txt);border:1px solid var(--line)}
+button:hover{filter:brightness(1.1)}
+button:disabled{opacity:.5;cursor:not-allowed}
+label.chk{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;cursor:pointer}
+.examples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.examples button{background:var(--panel2);color:var(--muted);border:1px solid var(--line);
+  padding:4px 9px;font-size:11px;font-weight:500}
+.tabs{display:flex;gap:4px;padding:8px 14px 0;flex-wrap:wrap}
+.tabs button{background:transparent;color:var(--muted);border:1px solid transparent;
+  border-bottom:2px solid transparent;padding:6px 10px;font-weight:550}
+.tabs button.active{color:var(--accent);border-bottom-color:var(--accent)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:6px 9px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
+td.null{color:#5a6b88;font-style:italic}
+.scroll{max-height:340px;overflow:auto}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:650}
+.b-INSERT{background:rgba(55,201,127,.16);color:var(--ins)}
+.b-UPDATE{background:rgba(91,157,255,.16);color:var(--upd)}
+.b-DELETE{background:rgba(255,107,107,.16);color:var(--del)}
+.b-SKIP,.b-NONE{background:rgba(138,160,194,.16);color:var(--skip)}
+.b-ERROR{background:rgba(255,107,107,.2);color:var(--err)}
+.trace{border:1px solid var(--line);border-radius:8px;margin-bottom:9px;overflow:hidden}
+.trace .head{padding:8px 11px;background:var(--panel2);display:flex;
+  justify-content:space-between;align-items:center;gap:8px;cursor:pointer;flex-wrap:wrap}
+.trace .detail{padding:10px 12px;font-size:12px;display:none}
+.trace.open .detail{display:block}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:3px 10px;margin:5px 0}
+.kv .k{color:var(--muted)}
+.branch{padding:6px 9px;border-radius:6px;margin:4px 0;background:#0c1120;
+  border-left:3px solid var(--line)}
+.branch.taken{border-left-color:var(--ok)}
+.branch.fail{border-left-color:var(--muted)}
+.branch .r{color:var(--muted);font-size:11px}
+.evt{padding:7px 11px;border-bottom:1px solid var(--line);font-size:12px;
+  display:flex;gap:9px;align-items:baseline}
+.evt .sess{color:var(--wait);font-weight:650;min-width:64px}
+.evt.lock-wait{background:rgba(180,140,255,.08)}
+.evt.conflict{background:rgba(255,107,107,.08)}
+.evt.decision{background:rgba(91,157,255,.05)}
+.evt time{color:var(--muted);margin-left:auto;font-size:10.5px}
+.errbox{background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.4);
+  color:#ffb0b0;border-radius:8px;padding:10px 13px;margin-top:10px;font-size:13px}
+.okbox{background:rgba(55,201,127,.1);border:1px solid rgba(55,201,127,.35);
+  color:#9fe8c4;border-radius:8px;padding:9px 13px;margin-top:10px;font-size:12.5px}
+.steps{list-style:none;padding:0;margin:8px 0 0;counter-reset:step}
+.steps li{padding:5px 0 5px 28px;position:relative;color:var(--muted);font-size:12.5px}
+.steps li::before{counter-increment:step;content:counter(step);position:absolute;
+  left:0;top:5px;width:18px;height:18px;border-radius:50%;background:var(--panel2);
+  color:var(--accent);font-size:10.5px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.stat{display:flex;gap:16px;flex-wrap:wrap;padding:10px 14px;font-size:12px;color:var(--muted)}
+.stat b{color:var(--txt);font-size:15px;margin-right:3px}
+.pill{font-size:10.5px;padding:1px 7px;border-radius:10px;background:var(--panel2);color:var(--muted);margin-left:6px}
+.row-ins{box-shadow:inset 3px 0 0 var(--ins)}
+.row-upd{box-shadow:inset 3px 0 0 var(--upd)}
+.row-del{opacity:.55}
+.muted{color:var(--muted)}
+.rightcol{display:flex;flex-direction:column;gap:14px}
+.code{font-family:ui-monospace,Menlo,monospace;color:var(--accent)}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🕰️ 钟楼报时合并写入演示台</h1>
+  <span class="sub">MERGE 多分支合并 · INSERT ON CONFLICT 插入转更新 · 执行计划与并发冲突可视化</span>
+</header>
+
+<div class="wrap">
+  <!-- 左列：语句输入与执行计划 -->
+  <div>
+    <div class="panel">
+      <h2>① 输入 SQL 语句
+        <span class="pill">支持多语句 ; 分隔</span>
+      </h2>
+      <div class="body">
+        <textarea id="sql" spellcheck="false"></textarea>
+        <div class="controls">
+          <button id="run">▶ 执行</button>
+          <button id="dry" class="ghost">🔍 只看计划（不落库）</button>
+          <button id="reset" class="ghost">♻️ 重置库</button>
+          <label class="chk"><input type="checkbox" id="serial"> 全局串行执行</label>
+          <span class="muted" style="font-size:11px">会话名：
+            <input id="session" value="web-A" style="width:80px;background:#0c1120;color:var(--txt);border:1px solid var(--line);border-radius:5px;padding:3px 6px">
+          </span>
+        </div>
+        <div class="examples" id="examples"></div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:14px">
+      <h2>② 执行计划 · 逐行分支 · 受影响行</h2>
+      <div class="tabs">
+        <button data-tab="plan" class="active">计划步骤 / 行轨迹</button>
+        <button data-tab="return">RETURNING 结果</button>
+        <button data-tab="raw">原始 JSON</button>
+      </div>
+      <div class="body" id="planTab">
+        <div id="planOut" class="muted">执行语句后，这里展示每一行来源数据走了哪个分支、目标表哪些行被插入/更新/删除。</div>
+      </div>
+      <div class="body" id="returnTab" style="display:none"></div>
+      <div class="body" id="rawTab" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- 右列：表数据 + 实时事件 -->
+  <div class="rightcol">
+    <div class="panel">
+      <h2>③ 目标表数据
+        <span id="tablePick" class="pill"></span>
+      </h2>
+      <div class="scroll" id="tableOut"><div class="body muted">暂无表</div></div>
+    </div>
+    <div class="panel">
+      <h2>④ 并发实时事件（锁等待 / 冲突 / 决策）
+        <button class="ghost" style="padding:3px 9px;font-size:11px" id="clearEvt">清空</button>
+      </h2>
+      <div class="scroll" id="evtOut" style="max-height:280px"></div>
+    </div>
+    <div class="panel">
+      <h2>⑤ 并发演练场</h2>
+      <div class="body">
+        <div class="muted" style="font-size:12px;margin-bottom:9px">
+          一键让多个会话同时对同一个尚不存在的键做"插入转更新"，观察右侧锁等待与最终只有一行。
+        </div>
+        <div class="controls">
+          <button id="raceUpsert">🏁 并发同键 upsert ×8</button>
+          <button id="raceMerge" class="ghost">🏁 并发同键 MERGE ×8</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let lastTables = [], currentTable = null;
+
+const EXAMPLES = [
+  ["建表+双唯一索引",`CREATE TABLE clocks (
+  id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  status TEXT NOT NULL,
+  beats INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX ux_clocks_id ON clocks(id);
+CREATE UNIQUE INDEX ux_clocks_name ON clocks(name);
+INSERT INTO clocks(id,name,status,beats) VALUES
+  (1,'北门','OK',10),(2,'南门','OK',20);`],
+  ["MERGE 三分支+失联标记",`MERGE INTO clocks AS t
+USING (VALUES (1,'北门','DEAD',11),(3,'东门','OK',1)) AS s(id,name,status,beats)
+ON t.id = s.id
+WHEN MATCHED AND s.status = 'DEAD' THEN UPDATE SET status = s.status, beats = s.beats
+WHEN MATCHED THEN DO NOTHING
+WHEN NOT MATCHED THEN INSERT (id,name,status,beats) VALUES (s.id,s.name,s.status,s.beats)
+WHEN NOT MATCHED BY SOURCE THEN UPDATE SET status = 'LOST'
+RETURNING id, name, status, beats, $action;`],
+  ["重复匹配→报错回滚",`MERGE INTO clocks AS t
+USING (VALUES (1,'a',99),(1,'b',100)) AS s(id,name,beats)
+ON t.id = s.id
+WHEN MATCHED THEN UPDATE SET beats = s.beats;`],
+  ["upsert+EXCLUDED+WHERE",`INSERT INTO clocks(id,name,status,beats) VALUES (1,'北门','OK',15)
+ON CONFLICT(id) DO UPDATE
+SET beats = EXCLUDED.beats
+WHERE EXCLUDED.beats > clocks.beats;`],
+  ["多唯一索引·非目标冲突",`INSERT INTO clocks(id,name,status,beats) VALUES (99,'北门','OK',1)
+ON CONFLICT(id) DO UPDATE SET beats = clocks.beats + 1;`],
+  ["来源引用目标表自身",`MERGE INTO clocks AS t
+USING (SELECT id, name, status, beats FROM clocks WHERE id = 1) AS s(id,name,status,beats)
+ON t.id = s.id
+WHEN MATCHED THEN UPDATE SET beats = t.beats + 1
+WHEN NOT MATCHED BY SOURCE THEN DELETE;`]
+];
+$("#examples").innerHTML = EXAMPLES.map((e,i)=>`<button data-i="${i}">${esc(e[0])}</button>`).join("");
+$("#examples").onclick = e => {
+  const b = e.target.closest("button"); if(!b) return;
+  $("#sql").value = EXAMPLES[+b.dataset.i][1];
+};
+$("#sql").value = EXAMPLES[0][1];
+
+async function callExec(sql, session, dryRun, serial){
+  const res = await fetch("/api/exec",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({sql, session, dryRun, serial})});
+  return res.json();
+}
+
+function actionBadge(a){ return `<span class="badge b-${a}">${a}</span>`; }
+function valCell(v){
+  if(v === null || v === undefined) return `<td class="null">NULL</td>`;
+  if(typeof v === "object") return `<td>${esc(JSON.stringify(v))}</td>`;
+  return `<td>${esc(v)}</td>`;
+}
+
+function renderTables(tables){
+  lastTables = tables;
+  if(!tables.length){ $("#tableOut").innerHTML = `<div class="body muted">暂无表</div>`; $("#tablePick").textContent=""; return; }
+  if(!currentTable || !tables.find(t=>t.name===currentTable)) currentTable = tables[0].name;
+  $("#tablePick").textContent = currentTable;
+  const t = tables.find(x=>x.name===currentTable);
+  let head = `<tr><th>#</th>${t.columns.map(c=>`<th>${esc(c.name)} <span class="muted">${c.type}${c.notNull?" NOT NULL":""}</span></th>`).join("")}</tr>`;
+  // 表头切换按钮
+  const picker = tables.map(x=>`<button class="ghost ${x.name===currentTable?"active":""}" style="padding:2px 8px;font-size:11px" data-t="${esc(x.name)}">${esc(x.name)}</button>`).join(" ");
+  let idx = t.indexes.map(i=>`<div class="muted" style="font-size:11px;padding:2px 14px">${i.unique?"🔑":"📇"} ${esc(i.name)} (${i.columns.join(", ")})</div>`).join("");
+  let body = t.rows.map((r,ri)=>`<tr><td class="muted">${ri+1}</td>${r.map(valCell).join("")}</tr>`).join("");
+  $("#tableOut").innerHTML =
+    `<div style="padding:8px 14px">${picker}</div>${idx}
+     <div class="scroll" style="max-height:300px"><table><thead>${head}</thead><tbody>${body||`<tr><td colspan="${t.columns.length+1}" class="muted">空表</td></tr>`}</tbody></table></div>`;
+  $("#tableOut").onclick = e => { const b=e.target.closest("button[data-t]"); if(b){currentTable=b.dataset.t;renderTables(lastTables);} };
+}
+
+function renderPlan(results){
+  const out = $("#planOut");
+  if(!results || !results.length){ out.innerHTML = `<span class="muted">无结果</span>`; return; }
+  let html = "";
+  results.forEach((r,ri)=>{
+    if(r.error){ html += `<div class="errbox"><b>语句 ${ri+1} 失败（${esc(r.error.code)}）</b><br>${esc(r.error.message)}</div>`; return; }
+    if(!r.plan){ html += `<div class="okbox">语句 ${ri+1}：${esc(r.type)} 成功，影响 ${r.affected} 行${r.table?("（"+esc(r.table)+"）"):""}</div>`; return; }
+    const p = r.plan;
+    const counts = {INSERT:(p.insertedRowIds||[]).length, UPDATE:(p.updatedRowIds||[]).length,
+      DELETE:(p.deletedRowIds||[]).length, SKIP:(p.skippedRowIds||[]).length};
+    html += `<div class="okbox">语句 ${ri+1}：<span class="code">${esc(p.kind)}</span> → ${esc(p.target||"")} · 影响 ${r.affected} 行</div>`;
+    html += `<div class="stat">
+      <span><b style="color:var(--ins)">${counts.INSERT}</b>插入</span>
+      <span><b style="color:var(--upd)">${counts.UPDATE}</b>更新</span>
+      <span><b style="color:var(--del)">${counts.DELETE}</b>删除</span>
+      <span><b style="color:var(--skip)">${counts.SKIP}</b>跳过</span></div>`;
+    html += `<ol class="steps">${p.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol>`;
+    (p.traces||[]).forEach((tr,ti)=>{
+      const srcRows = tr.sourceRowNum===0 ? `<span class="muted">目标有、来源没有的行</span>`
+        : `来源行 #${tr.sourceRowNum} ` + kvInline(tr.sourceRow);
+      const evals = (tr.evaluations||[]).map(ev=>{
+        const res = ev.condResult===null ? "（无附加条件）" : (ev.condResult?"条件=true":"条件=false/NULL");
+        return `<div class="branch ${ev.taken?"taken":"fail"}">
+          <div>WHEN #${ev.clauseIndex} <span class="muted">${esc(ev.kind)}</span> ${esc(ev.andCond||"")} → ${res}</div>
+          <div class="r">${esc(ev.reason||"")}</div></div>`;
+      }).join("");
+      html += `<div class="trace" data-tr="${ri}-${ti}">
+        <div class="head">
+          <div>${srcRows} ${tr.matchedRowId?`<span class="muted">· 目标行#${tr.matchedRowId}</span>`:""}</div>
+          ${actionBadge(tr.action)}
+        </div>
+        <div class="detail">
+          ${evals?`<div class="muted" style="margin:4px 0">分支判定（按书写顺序）：</div>${evals}`:""}
+          ${tr.before?`<div class="kv"><span class="k">改前</span><span>${kvInline(tr.before)}</span></div>`:""}
+          ${tr.after?`<div class="kv"><span class="k">改后</span><span>${kvInline(tr.after)}</span></div>`:""}
+          ${tr.note?`<div class="muted">${esc(tr.note)}</div>`:""}
+        </div></div>`;
+    });
+  });
+  out.innerHTML = html || `<span class="muted">该语句没有计划信息</span>`;
+  out.querySelectorAll(".trace .head").forEach(h=>h.onclick=()=>h.parentElement.classList.toggle("open"));
+}
+
+function kvInline(obj){
+  if(!obj) return "";
+  return Object.entries(obj).filter(([k])=>k!=="__by_source__")
+    .map(([k,v])=>`<span class="code" style="margin-right:8px">${esc(k)}=${v===null?"<span class='null'>NULL</span>":esc(JSON.stringify(v))}</span>`).join("");
+}
+
+function renderReturning(results){
+  const tab = $("#returnTab");
+  const withRows = (results||[]).filter(r=>r.rows && r.rows.length);
+  if(!withRows.length){ tab.innerHTML = `<span class="muted">语句没有 RETURNING 子句或没有返回行。试试示例里带 RETURNING 的 MERGE。</span>`; return; }
+  let html="";
+  withRows.forEach(r=>{
+    html += `<div class="muted" style="margin:6px 0">${esc(r.type)} · 列：${(r.columns||[]).map(esc).join(", ")}</div>`;
+    html += `<div class="scroll" style="max-height:260px"><table><thead><tr>${(r.columns||[]).map(c=>`<th>${esc(c)}</th>`).join("")}</tr></thead>
+      <tbody>${r.rows.map(row=>`<tr>${row.map(valCell).join("")}</tr>`).join("")}</tbody></table></div>`;
+  });
+  tab.innerHTML = html;
+}
+
+async function run(dryRun){
+  const sql = $("#sql").value, session = $("#session").value || "web";
+  const btn = $("#run"); btn.disabled = true;
+  try{
+    const data = await callExec(sql, session, dryRun, $("#serial").checked);
+    renderPlan(data.results);
+    renderReturning(data.results);
+    $("#rawTab").innerHTML = `<pre style="white-space:pre-wrap;font-size:11px;max-height:420px;overflow:auto">${esc(JSON.stringify(data.results,null,2))}</pre>`;
+    if(data.tables) renderTables(data.tables);
+    if(data.fatal && !data.results?.some(r=>r.error)) console.warn(data.fatal);
+  }catch(e){ $("#planOut").innerHTML = `<div class="errbox">请求失败：${esc(e.message)}</div>`; }
+  finally{ btn.disabled=false; }
+}
+$("#run").onclick = ()=>run(false);
+$("#dry").onclick = ()=>run(true);
+$("#reset").onclick = async ()=>{ await fetch("/api/reset",{method:"POST"}); refresh(); };
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");
+  $("#planTab").style.display = b.dataset.tab==="plan"?"block":"none";
+  $("#returnTab").style.display = b.dataset.tab==="return"?"block":"none";
+  $("#rawTab").style.display = b.dataset.tab==="raw"?"block":"none";
+});
+
+async function refresh(){
+  const d = await (await fetch("/api/tables")).json();
+  renderTables(d.tables);
+}
+
+// ---- SSE 实时事件 ----
+const evtOut = $("#evtOut");
+function addEvent(ev){
+  const d = document.createElement("div");
+  d.className = "evt " + ev.type;
+  const label = { "lock-wait":"⏳ 等待锁","lock-acquire":"🔓 获得锁","conflict":"⚡ 冲突",
+    "decision":"➡️ 决策","error":"❌ 错误","info":"ℹ️ 信息"}[ev.type] || ev.type;
+  d.innerHTML = `<span class="sess">${esc(ev.session)}</span><span>${esc(label)}</span>
+    <span>${esc(ev.message)}</span><time>${new Date().toLocaleTimeString()}</time>`;
+  evtOut.prepend(d);
+  while(evtOut.children.length>120) evtOut.lastChild.remove();
+}
+if(window.EventSource){
+  const es = new EventSource("/api/events");
+  es.onmessage = e => { try{ addEvent(JSON.parse(e.data)); }catch(_){} };
+}
+$("#clearEvt").onclick = ()=>evtOut.innerHTML="";
+
+// ---- 并发演练 ----
+$("#raceUpsert").onclick = async ()=>{
+  const sql = `INSERT INTO clocks(id,name,status,beats) VALUES (7,'西门','OK',1)
+ON CONFLICT(id) DO UPDATE SET beats = clocks.beats + 1;`;
+  await Promise.all(Array.from({length:8},(_,i)=>callExec(sql,"race-"+i,false,false)));
+  refresh();
+};
+$("#raceMerge").onclick = async ()=>{
+  const sql = `MERGE INTO clocks AS t USING (VALUES (8,'南塔',1)) AS s(id,name,beats)
+ON t.id = s.id
+WHEN MATCHED THEN UPDATE SET beats = t.beats + 1
+WHEN NOT MATCHED THEN INSERT (id,name,status,beats) VALUES (s.id,s.name,'OK',s.beats);`;
+  await Promise.all(Array.from({length:8},(_,i)=>callExec(sql,"race-m-"+i,false,false)));
+  refresh();
+};
+
+refresh();
+</script>
+</body>
+</html>
